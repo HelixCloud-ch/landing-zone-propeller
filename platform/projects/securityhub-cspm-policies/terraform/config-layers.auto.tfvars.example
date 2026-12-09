@@ -5,6 +5,10 @@
 #
 # ou_ids, workload_account_ids and landing_zone_account_ids are pipeline
 # inputs (see README), not set here.
+#
+# Layers can also come from files: one <key>.yaml per layer in
+# terraform/policies/ (see policies/example-layer.yaml.example). Variable and
+# file layers can be used together, but a key must not be in both.
 
 region = "eu-central-2"
 

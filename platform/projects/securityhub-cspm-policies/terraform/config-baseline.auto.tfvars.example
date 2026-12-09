@@ -31,7 +31,4 @@ baseline = {
       locked      = false
     }
   }
-
-  # Optional: designate a delegated administrator in every baseline Region.
-  # delegated_admin_account_id = "<12-digit-account-id>"
 }
