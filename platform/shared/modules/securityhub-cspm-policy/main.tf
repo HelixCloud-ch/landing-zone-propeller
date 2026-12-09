@@ -79,6 +79,10 @@ resource "terraform_data" "policy" {
   input            = { name = var.name, lib = local.org_lib }
   triggers_replace = [var.name]
 
+  lifecycle {
+    ignore_changes = [input]
+  }
+
   provisioner "local-exec" {
     interpreter = ["bash", "-c"]
     environment = {
@@ -130,6 +134,13 @@ resource "terraform_data" "policy_content" {
   input            = { name = var.name, description = var.description, content = local.content }
   triggers_replace = [local.content, var.description, var.tags]
 
+  lifecycle {
+    precondition {
+      condition     = length(local.content) <= 10000
+      error_message = "The rendered policy is ${length(local.content)} characters. Organizations allows at most 10,000. Split the policy."
+    }
+  }
+
   provisioner "local-exec" {
     interpreter = ["bash", "-c"]
     environment = {
@@ -150,7 +161,8 @@ resource "terraform_data" "policy_content" {
       stale="$(aws organizations list-tags-for-resource --resource-id "$id" --output json |
         jq -c --argjson want "$TAGS" '[.Tags[].Key | select(. as $k | $want | has($k) | not)]')"
       if [[ "$stale" != "[]" ]]; then
-        org_call "" aws organizations untag-resource --resource-id "$id" --tag-keys $(jq -r 'join(" ")' <<<"$stale")
+        readarray -t keys < <(jq -r '.[]' <<<"$stale")
+        org_call "" aws organizations untag-resource --resource-id "$id" --tag-keys "$${keys[@]}"
       fi
       if [[ "$TAGS" != "{}" ]]; then
         org_call "" aws organizations tag-resource --resource-id "$id" \
@@ -171,53 +183,34 @@ resource "terraform_data" "policy_content" {
   depends_on = [terraform_data.policy]
 }
 
-# Stand-in for aws_organizations_policy_attachment.
-resource "terraform_data" "attachment" {
+# Stand-in for aws_organizations_policy.this.id. It depends on the policy
+# only, not on the content update: a content change must not defer the read,
+# or the policy ID would be unknown and every attachment would be replaced.
+data "external" "policy" {
+  program = ["bash", "-c", <<-EOT
+    set -euo pipefail
+    name="$(jq -r .name)"
+    id="$(aws organizations list-policies --filter SECURITYHUB_CSPM_POLICY --output json |
+      jq -r --arg n "$name" '[.Policies[] | select(.Name == $n) | .Id][0] // empty')"
+    if [[ -z "$id" ]]; then
+      echo "policy $name not found" >&2
+      exit 1
+    fi
+    jq -n --arg id "$id" '{id: $id}'
+  EOT
+  ]
+  query = { name = var.name }
+
+  depends_on = [terraform_data.policy]
+}
+
+locals {
+  policy_id = data.external.policy.result.id
+}
+
+resource "aws_organizations_policy_attachment" "this" {
   for_each = toset(var.target_ids)
 
-  input            = { name = var.name, target = each.value, lib = local.org_lib }
-  triggers_replace = [var.name, each.value]
-
-  provisioner "local-exec" {
-    interpreter = ["bash", "-c"]
-    environment = {
-      NAME    = var.name
-      TARGET  = each.value
-      ORG_LIB = local.org_lib
-    }
-    command = <<-EOT
-      set -euo pipefail
-      eval "$ORG_LIB"
-      id="$(policy_id)"
-      if [[ -z "$id" ]]; then
-        echo "policy $NAME not found" >&2
-        exit 1
-      fi
-      org_call DuplicatePolicyAttachmentException aws organizations attach-policy --policy-id "$id" --target-id "$TARGET"
-      echo "attached $NAME to $TARGET"
-    EOT
-  }
-
-  provisioner "local-exec" {
-    when        = destroy
-    interpreter = ["bash", "-c"]
-    environment = {
-      NAME    = self.input.name
-      TARGET  = self.input.target
-      ORG_LIB = self.input.lib
-    }
-    command = <<-EOT
-      set -euo pipefail
-      eval "$ORG_LIB"
-      id="$(policy_id)"
-      if [[ -z "$id" ]]; then
-        echo "$NAME not found"
-        exit 0
-      fi
-      org_call PolicyNotAttachedException aws organizations detach-policy --policy-id "$id" --target-id "$TARGET"
-      echo "detached $NAME from $TARGET"
-    EOT
-  }
-
-  depends_on = [terraform_data.policy_content]
+  policy_id = local.policy_id
+  target_id = each.value
 }

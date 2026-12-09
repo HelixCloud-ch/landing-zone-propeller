@@ -50,6 +50,11 @@ variable "role" {
     condition     = var.role != "layer" || length(var.regions) == 0
     error_message = "A layer cannot set regions. Only the baseline controls the Regions."
   }
+
+  validation {
+    condition     = var.role != "layer" || length(var.standards) + length(var.enabled_controls) + try(length(var.parameters), 0) > 0
+    error_message = "A layer needs at least one of standards, enabled_controls or parameters."
+  }
 }
 
 variable "target_ids" {
@@ -134,6 +139,6 @@ variable "parameters" {
 
 variable "tags" {
   type        = map(string)
-  description = "Tags set on the policy when it is created."
+  description = "Tags on the policy. Changes are reconciled on every apply."
   default     = {}
 }
