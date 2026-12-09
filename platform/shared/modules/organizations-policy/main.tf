@@ -1,50 +1,9 @@
 locals {
-  is_baseline = var.role == "baseline"
-  list_op     = local.is_baseline ? "@@assign" : "@@append"
-
-  # Operators that stop child policies from changing a key. Layers set none.
-  lock_none   = { for k, v in { "@@operators_allowed_for_child_policies" = ["@@none"] } : k => v if local.is_baseline }
-  lock_append = { for k, v in { "@@operators_allowed_for_child_policies" = ["@@append"] } : k => v if local.is_baseline }
-
-  parameters = { for c, p in var.parameters : c => { values = p.values, locked = try(p.locked, true) } }
-
-  parameter_blocks = {
-    for c, p in local.parameters : c => {
-      for n, v in p.values : n => merge(
-        { "@@assign" = v },
-        { for k, o in { "@@operators_allowed_for_child_policies" = p.locked ? ["@@none"] : ["@@assign"] } : k => o if local.is_baseline }
-      )
-    }
-  }
-
-  document = {
-    securityhub_cspm = {
-      cspm_enablement = {
-        enable_in_regions  = merge({ (local.list_op) = var.regions }, local.lock_none)
-        disable_in_regions = merge({ (local.list_op) = [] }, local.lock_none)
-      }
-      cspm_standards_controls = {
-        default = merge(
-          {
-            controls_configuration = merge(
-              { default_control_association_status = merge({ "@@assign" = "DISABLED" }, local.lock_none) },
-              { for k, v in { enabled_controls = merge({ (local.list_op) = var.enabled_controls }, local.lock_append) } : k => v if length(var.enabled_controls) > 0 },
-            )
-          },
-          { for k, v in { enabled_standards = merge({ (local.list_op) = var.standards }, local.lock_append) } : k => v if length(var.standards) > 0 },
-          { for k, v in { custom_control_parameters = local.parameter_blocks } : k => v if length(local.parameter_blocks) > 0 },
-        )
-      }
-    }
-  }
-
-  content = jsonencode(local.document)
-
   # Shared by every provisioner. Destroy-time provisioners may only read self,
   # so the text also travels in the resource input.
   org_lib = <<-EOT
     policy_id() {
-      aws organizations list-policies --filter SECURITYHUB_CSPM_POLICY --output json |
+      aws organizations list-policies --filter "$TYPE" --output json |
         jq -r --arg n "$NAME" '.Policies[] | select(.Name == $n) | .Id'
     }
 
@@ -76,8 +35,8 @@ locals {
 # Stand-in for aws_organizations_policy: the provider rejects the policy type
 # SECURITYHUB_CSPM_POLICY until it ships a newer Organizations SDK.
 resource "terraform_data" "policy" {
-  input            = { name = var.name, lib = local.org_lib }
-  triggers_replace = [var.name]
+  input            = { name = var.name, type = var.type, lib = local.org_lib }
+  triggers_replace = [var.name, var.type]
 
   lifecycle {
     ignore_changes = [input]
@@ -87,8 +46,9 @@ resource "terraform_data" "policy" {
     interpreter = ["bash", "-c"]
     environment = {
       NAME        = var.name
+      TYPE        = var.type
       DESCRIPTION = var.description
-      CONTENT     = local.content
+      CONTENT     = var.content
       TAGS        = jsonencode(var.tags)
       ORG_LIB     = local.org_lib
     }
@@ -97,7 +57,7 @@ resource "terraform_data" "policy" {
       eval "$ORG_LIB"
       id="$(policy_id)"
       if [[ -z "$id" ]]; then
-        args=(--type SECURITYHUB_CSPM_POLICY --name "$NAME" --description "$DESCRIPTION" --content "$CONTENT")
+        args=(--type "$TYPE" --name "$NAME" --description "$DESCRIPTION" --content "$CONTENT")
         if [[ "$TAGS" != "{}" ]]; then
           args+=(--tags "$(jq -c 'to_entries | map({Key: .key, Value: .value})' <<<"$TAGS")")
         fi
@@ -112,6 +72,7 @@ resource "terraform_data" "policy" {
     interpreter = ["bash", "-c"]
     environment = {
       NAME    = self.input.name
+      TYPE    = self.input.type
       ORG_LIB = self.input.lib
     }
     command = <<-EOT
@@ -131,22 +92,16 @@ resource "terraform_data" "policy" {
 # Stand-in for the content update of aws_organizations_policy: runs in place
 # on the existing policy, so attachments stay in place.
 resource "terraform_data" "policy_content" {
-  input            = { name = var.name, description = var.description, content = local.content }
-  triggers_replace = [local.content, var.description, var.tags]
-
-  lifecycle {
-    precondition {
-      condition     = length(local.content) <= 10000
-      error_message = "The rendered policy is ${length(local.content)} characters. Organizations allows at most 10,000. Split the policy."
-    }
-  }
+  input            = { name = var.name, description = var.description, content = var.content }
+  triggers_replace = [var.content, var.description, var.tags]
 
   provisioner "local-exec" {
     interpreter = ["bash", "-c"]
     environment = {
       NAME        = var.name
+      TYPE        = var.type
       DESCRIPTION = var.description
-      CONTENT     = local.content
+      CONTENT     = var.content
       TAGS        = jsonencode(var.tags)
       ORG_LIB     = local.org_lib
     }
@@ -189,17 +144,19 @@ resource "terraform_data" "policy_content" {
 data "external" "policy" {
   program = ["bash", "-c", <<-EOT
     set -euo pipefail
-    name="$(jq -r .name)"
-    id="$(aws organizations list-policies --filter SECURITYHUB_CSPM_POLICY --output json |
+    query="$(cat)"
+    name="$(jq -r .name <<<"$query")"
+    type="$(jq -r .type <<<"$query")"
+    id="$(aws organizations list-policies --filter "$type" --output json |
       jq -r --arg n "$name" '[.Policies[] | select(.Name == $n) | .Id][0] // empty')"
     if [[ -z "$id" ]]; then
-      echo "policy $name not found" >&2
+      echo "policy $name of type $type not found" >&2
       exit 1
     fi
     jq -n --arg id "$id" '{id: $id}'
   EOT
   ]
-  query = { name = var.name }
+  query = { name = var.name, type = var.type }
 
   depends_on = [terraform_data.policy]
 }

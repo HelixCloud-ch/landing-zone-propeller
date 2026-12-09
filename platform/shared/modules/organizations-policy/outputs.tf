@@ -1,16 +1,16 @@
-output "name" {
-  description = "Policy name."
-  value       = terraform_data.policy.input.name
-}
-
 output "policy_id" {
   description = "Organizations policy ID."
   value       = local.policy_id
 }
 
-output "content" {
-  description = "Rendered policy document (JSON), for review."
-  value       = terraform_data.policy_content.input.content
+output "name" {
+  description = "Policy name."
+  value       = terraform_data.policy.input.name
+}
+
+output "type" {
+  description = "Policy type."
+  value       = terraform_data.policy.input.type
 }
 
 output "target_ids" {
