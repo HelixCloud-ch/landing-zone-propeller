@@ -1,0 +1,11 @@
+name: securityhub-cspm-policies
+description: >-
+  Organizations policies of type SECURITYHUB_CSPM_POLICY, created and attached
+  from the management account. A baseline policy enables Security Hub CSPM, its
+  standards and an allow-list of controls in the governed accounts and Regions
+  and locks those settings. Layer policies on OUs or accounts add standards,
+  controls and parameter values.
+metadata:
+  cost-center: platform
+deploy:
+  type: just

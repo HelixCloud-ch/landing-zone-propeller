@@ -1,0 +1,37 @@
+# ── Security Hub CSPM baseline (management account) ─────────────────────────
+# Use this file in the pipeline step that owns the baseline. Copy it to
+# config.auto.tfvars and fill in your values.
+#
+# ou_ids, workload_account_ids and landing_zone_account_ids are pipeline
+# inputs (see README), not set here.
+
+region = "eu-central-2"
+
+baseline = {
+  # Attach to the organization root. Set target_root = false to use
+  # target_ou_paths, target_accounts or target_ids instead.
+  target_root = true
+
+  # Regions where Security Hub CSPM is enabled. No child policy can change them.
+  regions = ["eu-central-2"]
+
+  # Mandatory for every governed account. Child policies can add, never remove.
+  standards = [
+    "aws-foundational-security-best-practices/v/1.0.0",
+    "cis-aws-foundations-benchmark/v/5.0.0",
+  ]
+  enabled_controls = ["ACM.1", "EC2.2", "IAM.7", "S3.1"]
+
+  # Parameter values are JSON strings, so numbers, booleans and strings keep
+  # their type. locked = true (default): layers cannot change the control.
+  parameters = {
+    "ACM.1" = { values_json = "{\"daysToExpiration\": 30}" }
+    "IAM.7" = {
+      values_json = "{\"MinimumPasswordLength\": 16, \"RequireNumbers\": true}"
+      locked      = false
+    }
+  }
+
+  # Optional: designate a delegated administrator in every baseline Region.
+  # delegated_admin_account_id = "<12-digit-account-id>"
+}

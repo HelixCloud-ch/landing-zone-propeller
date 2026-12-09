@@ -1,0 +1,27 @@
+# ── Security Hub CSPM layers (management account) ────────────────────────────
+# Use this file in a pipeline step that owns layers (for example one step per
+# OU). Copy it to config.auto.tfvars and fill in your values. The baseline
+# lives in its own step, so leave baseline unset here.
+#
+# ou_ids, workload_account_ids and landing_zone_account_ids are pipeline
+# inputs (see README), not set here.
+
+region = "eu-central-2"
+
+policies = {
+  # Extra controls and a stricter parameter for production accounts.
+  "workloads-prod" = {
+    target_ou_paths  = ["Workloads/Prod"]
+    enabled_controls = ["EC2.19", "RDS.3"]
+    parameters = {
+      "IAM.7" = { values_json = "{\"MinimumPasswordLength\": 20}" }
+    }
+  }
+
+  # One account that needs an extra standard. Account names are lowercase,
+  # with hyphens in place of spaces.
+  "sandbox-account" = {
+    target_accounts = ["sandbox"]
+    standards       = ["nist-800-53/v/5.0.0"]
+  }
+}
