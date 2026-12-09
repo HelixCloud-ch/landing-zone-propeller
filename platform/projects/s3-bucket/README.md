@@ -3,6 +3,16 @@
 Generic S3 bucket project. Wraps the shared `s3-bucket` module and applies a
 configurable bucket policy.
 
+## What this creates
+
+| Resource | When | Created by |
+|---|---|---|
+| `aws_s3_bucket` | Always | module `s3-bucket` |
+| `aws_s3_bucket_versioning` | Always | module `s3-bucket` |
+| `aws_s3_bucket_server_side_encryption_configuration` | Always | module `s3-bucket` |
+| `aws_s3_bucket_public_access_block` | Always | module `s3-bucket` |
+| `aws_s3_bucket_policy` | `manage_bucket_policy = true` (default) | this project |
+
 ## What it does
 
 - Creates a single S3 bucket with the account-regional naming convention
@@ -21,6 +31,14 @@ configurable bucket policy.
   it. `bucket_policy_json` must stay null in that case, and the KMS enforcement
   below does not apply.
 
+## Tags
+
+The project sets the provider `default_tags` to the merge of `consumer_tags`,
+`tags` and `propeller_tags`. When a key is in more than one map, `propeller_tags`
+wins over `tags`, and `tags` wins over `consumer_tags`. The provider adds these
+tags to every resource that has a `tags` argument. Of the resources above, only
+the bucket has one.
+
 ## KMS key enforcement
 
 Setting `kms_key_arn` only changes the bucket default encryption. Any client can
@@ -30,8 +48,9 @@ existing buckets keep their policy). The built-in policy then gets one more
 statement, `DenyOtherKmsKey`: a `Deny` on `s3:PutObject` (this also covers
 `CopyObject` and multipart uploads) when the key ID in the request is not
 `kms_key_arn`. The key ID is the `x-amz-server-side-encryption-aws-kms-key-id`
-header, which the client can send with the key it wants. The value is compared
-as text, so only the full key ARN matches.
+header, which the client can send with the key it wants. The policy value is the
+key ARN. S3 resolves a bare key ID of the configured key to its ARN, so a
+request with that key ID is allowed.
 
 An upload with no encryption options is allowed. S3 applies the bucket default
 encryption, which is our key. Most clients send no options, so they need no
@@ -44,18 +63,19 @@ Examples with the AWS CLI:
 | `--sse aws:kms --sse-kms-key-id <kms_key_arn>` | allowed |
 | `--sse AES256` (SSE-S3) | denied |
 | `--sse aws:kms` without a key | denied; S3 would use the AWS managed key |
+| `--sse aws:kms --sse-kms-key-id <bare ID of the configured key>` | allowed, the object is encrypted with the configured key |
 | `--sse aws:kms --sse-kms-key-id <ARN of another key>` | denied |
-| `--sse aws:kms --sse-kms-key-id alias/<name>` or a bare key ID | denied; the text is not `kms_key_arn` |
+| `--sse aws:kms --sse-kms-key-id <bare ID of another key>` | denied |
 
 Operational notes:
 
 - With `enforce_kms_key = true`, `kms_key_arn` must be a key ARN
-  (`arn:...:key/<id>`), not an alias. The policy compares the header with this
-  value as text, and a client that sends the key ARN would not match an alias.
-  AWS also documents that the condition needs a key ARN. A plan fails for
-  an alias. Without enforcement an alias is accepted, but AWS recommends the
-  full key ARN, because it resolves an alias in the account of the caller.
-- A client that names the key must use the full key ARN, not an alias or a key ID.
+  (`arn:...:key/<id>`), not an alias. AWS documents that the condition needs a
+  key ARN. A plan fails for an alias. Without enforcement an alias is accepted,
+  but AWS recommends the full key ARN, because it resolves an alias in the
+  account of the caller.
+- A client that names the key must use the key ARN or the bare key ID of the
+  configured key.
 - Principals that read or write objects need `kms:Decrypt` and
   `kms:GenerateDataKey` on the key in their own IAM policy. The bucket policy
   does not grant them.
