@@ -1,16 +1,16 @@
 output "policy_id" {
   description = "Organizations policy ID."
-  value       = local.policy_id
+  value       = aws_organizations_policy.this.id
 }
 
 output "name" {
   description = "Policy name."
-  value       = terraform_data.policy.input.name
+  value       = aws_organizations_policy.this.name
 }
 
 output "type" {
   description = "Policy type."
-  value       = terraform_data.policy.input.type
+  value       = aws_organizations_policy.this.type
 }
 
 output "target_ids" {

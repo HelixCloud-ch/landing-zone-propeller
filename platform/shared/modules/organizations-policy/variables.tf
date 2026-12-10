@@ -1,6 +1,6 @@
 variable "name" {
   type        = string
-  description = "Policy name (1 to 128 characters). Looked up by name, so it is the identity of the policy."
+  description = "Policy name (1 to 128 characters), unique per policy type in the organization."
 
   validation {
     condition     = length(var.name) >= 1 && length(var.name) <= 128
@@ -74,6 +74,6 @@ variable "target_ids" {
 
 variable "tags" {
   type        = map(string)
-  description = "Tags on the policy. Changes are reconciled on every apply."
+  description = "Tags on the policy, merged with the provider default_tags."
   default     = {}
 }
