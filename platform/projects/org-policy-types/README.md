@@ -4,7 +4,7 @@ Runs in the **management account**. Enables
 [AWS Organizations policy types](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies.html)
 on the organization root, before the projects that create and attach policies
 of those types (for example
-[`securityhub-cspm-policies`](../securityhub-cspm-policies/README.md)).
+[`securityhub-cspm-baseline`](../securityhub-cspm-baseline/README.md)).
 
 ## What this creates
 
@@ -93,7 +93,7 @@ Run this step before the steps that create policies:
     - var: policy_types
       literal: '["SECURITYHUB_CSPM_POLICY"]'
 - project: securityhub-baseline
-  source: propeller:securityhub-cspm-policies
+  source: propeller:securityhub-cspm-baseline
   target: management
   depends_on: [org-policy-types]
 ```
@@ -127,7 +127,7 @@ listed or not), for example
 ## What does NOT belong here
 
 - The policies and their attachments — the policy projects (for example
-  `securityhub-cspm-policies`, `backup-policies`).
+  `securityhub-cspm-baseline`, `securityhub-cspm-layers`, `backup-policies`).
 - Delegated administrators — managed centrally for all services.
 - Trusted access for AWS services — the landing zone's `org-trusted-access`.
 - Settings of a service beyond the policy type (for example AWS Backup global
