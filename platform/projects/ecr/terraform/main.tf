@@ -15,4 +15,5 @@ module "ecr" {
   repository_creation_templates = var.repository_creation_templates
   default_repository_tags       = merge(var.consumer_tags, var.tags, var.propeller_tags)
   pull_access_org_paths         = local.pull_access_org_paths
+  registry_scanning             = var.registry_scanning
 }

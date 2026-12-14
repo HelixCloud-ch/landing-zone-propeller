@@ -65,3 +65,46 @@ variable "pull_access_org_paths" {
   EOT
   default     = []
 }
+
+# ── Registry scanning ─────────────────────────────────────────────────────────
+
+variable "registry_scanning" {
+  type = object({
+    scan_type = optional(string, "BASIC")
+    rules = optional(list(object({
+      scan_frequency = string
+      filters        = list(string)
+    })), [{ scan_frequency = "SCAN_ON_PUSH", filters = ["*"] }])
+  })
+  description = <<-EOT
+    Registry-level image scanning for all repositories. null leaves the
+    registry setting unmanaged.
+    scan_type: BASIC or ENHANCED (Amazon Inspector).
+    rules: scan_frequency SCAN_ON_PUSH, or CONTINUOUS_SCAN (ENHANCED only).
+    filters are WILDCARD repository name filters.
+  EOT
+  default     = null
+
+  validation {
+    condition     = var.registry_scanning == null ? true : contains(["BASIC", "ENHANCED"], var.registry_scanning.scan_type)
+    error_message = "registry_scanning.scan_type must be BASIC or ENHANCED."
+  }
+
+  validation {
+    condition = var.registry_scanning == null ? true : alltrue([
+      for r in var.registry_scanning.rules : contains(
+        var.registry_scanning.scan_type == "BASIC" ? ["SCAN_ON_PUSH"] : ["SCAN_ON_PUSH", "CONTINUOUS_SCAN"],
+        r.scan_frequency
+      )
+    ])
+    error_message = "registry_scanning.rules: BASIC supports SCAN_ON_PUSH only. ENHANCED supports SCAN_ON_PUSH and CONTINUOUS_SCAN."
+  }
+
+  validation {
+    condition = var.registry_scanning == null ? true : (
+      alltrue([for r in var.registry_scanning.rules : length(r.filters) > 0]) &&
+      length(distinct([for r in var.registry_scanning.rules : r.scan_frequency])) == length(var.registry_scanning.rules)
+    )
+    error_message = "registry_scanning.rules: each rule needs at least one filter, and each scan_frequency can appear only once."
+  }
+}

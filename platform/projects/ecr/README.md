@@ -11,6 +11,8 @@ Configures an ECR private registry with repository creation templates
   when auto-creating repositories
 - **Cross-account pull policy** - repository policy granting pull access to all
   accounts in the organization (or scoped to specific OUs)
+- **Registry scanning** (optional) - registry-level scan configuration, set with
+  `registry_scanning`. See [Image scanning](#image-scanning).
 
 ## Pipeline usage
 
@@ -36,6 +38,30 @@ aws ecr get-login-password --region eu-central-2 \
 
 docker pull ECR_ACCOUNT_ID.dkr.ecr.eu-central-2.amazonaws.com/my-app:v1.0.0
 ```
+
+---
+
+## Image scanning
+
+`registry_scanning` sets scanning for the whole registry, so for all
+repositories. The default (`null`) leaves it unmanaged.
+
+```hcl
+# BASIC: OS packages, free
+registry_scanning = {}
+
+# ENHANCED: Amazon Inspector, OS and language packages
+registry_scanning = {
+  scan_type = "ENHANCED"
+  rules     = [{ scan_frequency = "SCAN_ON_PUSH", filters = ["*"] }]
+}
+```
+
+- Manage the setting from one project only, for each registry and region.
+- `SCAN_ON_PUSH` scans new pushes only. `CONTINUOUS_SCAN` needs ENHANCED.
+- ENHANCED is billed per image by Inspector, and the deploy role needs
+  [Inspector permissions](https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced-iam.html).
+- On destroy, the registry goes back to BASIC without rules.
 
 ---
 

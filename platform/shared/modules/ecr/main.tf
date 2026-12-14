@@ -53,3 +53,26 @@ resource "aws_ecr_repository_creation_template" "templates" {
   lifecycle_policy  = each.value.lifecycle_policy
   resource_tags     = merge(var.default_repository_tags, each.value.resource_tags)
 }
+
+# ── Registry scanning ─────────────────────────────────────────────────────────
+
+resource "aws_ecr_registry_scanning_configuration" "this" {
+  count = var.registry_scanning == null ? 0 : 1
+
+  scan_type = var.registry_scanning.scan_type
+
+  dynamic "rule" {
+    for_each = var.registry_scanning.rules
+    content {
+      scan_frequency = rule.value.scan_frequency
+
+      dynamic "repository_filter" {
+        for_each = rule.value.filters
+        content {
+          filter      = repository_filter.value
+          filter_type = "WILDCARD"
+        }
+      }
+    }
+  }
+}
