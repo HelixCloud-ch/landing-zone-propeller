@@ -1,0 +1,22 @@
+# One layer per file. Rename to <key>.yaml (for example iso27001.yaml) to load it.
+# The file name without .yaml is the layer key and part of the policy name
+# (<name_prefix>-<key>[-<name_suffix>]). Keys: lowercase letters, digits and hyphens.
+#
+# Same fields as an entry of the `policies` variable. A parameter is
+# { value: <scalar> } or { values: [<list>] }; no locked in a layer. Unknown
+# fields and wrong types are rejected at plan time.
+description: ISO 27001 Annex A controls for all workloads
+target_ou_paths:
+  - Workloads
+# target_accounts: [sandbox]
+# target_ids: ["ou-ab12-abcd1234"]
+standards:
+  - nist-800-53/v/5.0.0
+enabled_controls:
+  - S3.1 # A.8.3 Information access restriction
+  - KMS.4 # A.8.24 Use of cryptography
+parameters:
+  ACM.1:
+    daysToExpiration: { value: 30 }
+  EC2.18:
+    authorizedTcpPorts: { values: [443, 8443] }

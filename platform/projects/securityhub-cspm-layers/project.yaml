@@ -1,0 +1,10 @@
+name: securityhub-cspm-layers
+description: >-
+  Additive Organizations policies of type SECURITYHUB_CSPM_POLICY, created and
+  attached from the management account. Each layer adds standards, controls
+  and parameter values on OUs or accounts. A layer never removes anything that
+  a baseline set and never sets Regions.
+metadata:
+  cost-center: platform
+deploy:
+  type: just
