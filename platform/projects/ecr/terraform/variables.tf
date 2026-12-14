@@ -31,6 +31,18 @@ variable "repository_creation_templates" {
   }
 }
 
+variable "registry_scanning" {
+  type = object({
+    scan_type = optional(string, "BASIC")
+    rules = optional(list(object({
+      scan_frequency = string
+      filters        = list(string)
+    })), [{ scan_frequency = "SCAN_ON_PUSH", filters = ["*"] }])
+  })
+  description = "Registry-level image scanning for all repositories. null leaves the registry setting unmanaged."
+  default     = null
+}
+
 variable "organization_id" {
   type        = string
   description = "AWS Organization ID (e.g. 'o-abc123'). Required for cross-account pull access."

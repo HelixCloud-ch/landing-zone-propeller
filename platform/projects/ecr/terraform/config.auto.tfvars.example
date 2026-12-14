@@ -28,6 +28,15 @@ repository_creation_templates = {
   # }
 }
 
+# ── Registry scanning ─────────────────────────────────────────────────────────
+
+# registry_scanning = {}  # BASIC, scan on push, all repositories
+
+# registry_scanning = {
+#   scan_type = "ENHANCED"
+#   rules     = [{ scan_frequency = "SCAN_ON_PUSH", filters = ["*"] }]
+# }
+
 # ── Cross-account pull access ─────────────────────────────────────────────────
 # Grant pull access to all accounts under specific OUs.
 # Requires organization_id to construct the org path condition.
