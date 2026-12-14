@@ -1,0 +1,12 @@
+name: org-policy-types
+description: >-
+  Organization-level prerequisite for AWS Organizations policies, run in the
+  management account with the AWS CLI (no Terraform state): enables the policy
+  types in policy_types on the root and waits until they are ENABLED. With
+  reconcile=true it also disables the enabled types that are not listed
+  (except protected ones). Trusted access for the services is enabled by the
+  landing zone's org-trusted-access.
+metadata:
+  cost-center: platform
+deploy:
+  type: just

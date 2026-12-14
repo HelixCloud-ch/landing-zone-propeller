@@ -1,0 +1,159 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# ── Inputs (pipeline literals) ────────────────────────────────────────────────
+# All inputs are read from the environment inside the scripts, never
+# interpolated into the command text:
+#   PROPELLER_INPUT_policy_types                 JSON list, required
+#   PROPELLER_INPUT_reconcile                    true|false, default false
+#   PROPELLER_INPUT_protected_policy_types       JSON list, default
+#                                                ["SERVICE_CONTROL_POLICY","RESOURCE_CONTROL_POLICY"]
+#   PROPELLER_INPUT_policy_type_timeout_seconds  default 300
+
+# ── Private helpers ───────────────────────────────────────────────────────────
+
+# Checks the format only. The API rejects an unknown type, so a fixed list here
+# would only go stale when AWS adds a policy type.
+[private]
+_validate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    types=${PROPELLER_INPUT_policy_types:-}
+    protected=${PROPELLER_INPUT_protected_policy_types:-'["SERVICE_CONTROL_POLICY","RESOURCE_CONTROL_POLICY"]'}
+    reconcile=${PROPELLER_INPUT_reconcile:-false}
+    timeout=${PROPELLER_INPUT_policy_type_timeout_seconds:-300}
+    check_list() { # name value allow_empty
+      jq -se 'length == 1 and (.[0] | type == "array" and all(.[]; type == "string"))' <<< "$2" >/dev/null 2>&1 \
+        || { echo "$1 must be a JSON list of strings, e.g. [\"SECURITYHUB_CSPM_POLICY\"]." >&2; exit 1; }
+      [ "$3" = "yes" ] || jq -e 'length > 0' <<< "$2" >/dev/null \
+        || { echo "$1 must not be empty." >&2; exit 1; }
+      local bad dups
+      bad=$(jq -r '[.[] | select(test("^[A-Z][A-Z0-9_]*$") | not)] | unique | join(", ")' <<< "$2")
+      [ -z "$bad" ] \
+        || { echo "$1 has invalid values: $bad. Use the API names, e.g. BACKUP_POLICY." >&2; exit 1; }
+      dups=$(jq -r 'group_by(.) | map(select(length > 1) | .[0]) | join(", ")' <<< "$2")
+      [ -z "$dups" ] || { echo "$1 has duplicates: $dups." >&2; exit 1; }
+    }
+    [ -n "$types" ] \
+      || { echo "policy_types is required, e.g. [\"SECURITYHUB_CSPM_POLICY\"]." >&2; exit 1; }
+    check_list policy_types "$types" no
+    check_list protected_policy_types "$protected" yes
+    case "$reconcile" in
+      true|false) ;;
+      *) echo "reconcile must be true or false." >&2; exit 1 ;;
+    esac
+    [[ "$timeout" =~ ^[1-9][0-9]*$ ]] \
+      || { echo "policy_type_timeout_seconds must be a positive integer." >&2; exit 1; }
+
+# Root ID and one row per type that is requested or present on the root:
+# {"root_id": "r-...", "rows": [{"type", "status", "action"}]}.
+# A type that list-roots does not show is DISABLED. Actions:
+#   none       requested and ENABLED
+#   enable     requested and DISABLED
+#   wait       requested and PENDING_ENABLE, or unlisted and PENDING_DISABLE
+#              with reconcile on
+#   disable    unlisted, ENABLED, reconcile on, not protected
+#   unmanaged  unlisted, reconcile off: left as it is
+#   protected  unlisted, in protected_policy_types: left as it is
+#   blocked    any other state: apply stops before any change
+# (list-roots is the only AWS call.)
+[private]
+_actions:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    types=${PROPELLER_INPUT_policy_types:-}
+    protected=${PROPELLER_INPUT_protected_policy_types:-'["SERVICE_CONTROL_POLICY","RESOURCE_CONTROL_POLICY"]'}
+    reconcile=${PROPELLER_INPUT_reconcile:-false}
+    aws organizations list-roots --output json \
+      | jq -c --argjson want "$types" --argjson prot "$protected" --arg rec "$reconcile" '
+          .Roots[0]
+          | ((.PolicyTypes // []) | map({(.Type): .Status}) | add // {}) as $c
+          | {
+              root_id: .Id,
+              rows: (
+                [$want[] | ($c[.] // "DISABLED") as $s | {type: ., status: $s, action: (
+                  if $s == "ENABLED" then "none"
+                  elif $s == "DISABLED" then "enable"
+                  elif $s == "PENDING_ENABLE" then "wait"
+                  else "blocked" end)}]
+                + [$c | keys[] | select(IN($want[]) | not) | $c[.] as $s | {type: ., status: $s, action: (
+                  if IN($prot[]) then "protected"
+                  elif $rec != "true" then "unmanaged"
+                  elif $s == "ENABLED" then "disable"
+                  elif $s == "PENDING_DISABLE" then "wait"
+                  else "blocked" end)}]
+              )
+            }'
+
+# ── Recipes ───────────────────────────────────────────────────────────────────
+
+init:
+    @echo "org-policy-types: AWS CLI project, nothing to initialize"
+
+plan: _validate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    state=$(just _actions)
+    echo "org-policy-types plan (management account, root $(jq -r .root_id <<< "$state"), reconcile=${PROPELLER_INPUT_reconcile:-false}):"
+    while read -r type status action; do
+      case "$action" in
+        none)      echo "  = $type: ENABLED" ;;
+        enable)    echo "  ~ $type: $status -> ENABLED" ;;
+        wait)      echo "  ~ $type: $status (waits for the change to complete)" ;;
+        unmanaged) echo "  = $type: $status (not listed, left as it is: reconcile=false)" ;;
+        protected) echo "  = $type: $status (protected, left as it is)" ;;
+        disable)
+          count=$(aws organizations list-policies --filter "$type" --output json </dev/null | jq '.Policies | length')
+          echo "  - $type: ENABLED -> DISABLED (detaches every policy of this type; $count policies exist)" ;;
+        *)         echo "  ! $type: $status (apply fails until the change is complete)" ;;
+      esac
+    done < <(jq -r '.rows[] | "\(.type) \(.status) \(.action)"' <<< "$state")
+
+apply: _validate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    types=${PROPELLER_INPUT_policy_types:-}
+    timeout=${PROPELLER_INPUT_policy_type_timeout_seconds:-300}
+    state=$(just _actions)
+    root_id=$(jq -r .root_id <<< "$state")
+
+    # Check every type before the first write, so a type in a pending state
+    # does not leave the other types half done.
+    blocked=$(jq -r '[.rows[] | select(.action == "blocked") | "\(.type)=\(.status)"] | join(", ")' <<< "$state")
+    [ -z "$blocked" ] \
+      || { echo "Not changed on $root_id: $blocked. Run the deploy again when the change is complete." >&2; exit 1; }
+
+    # enable-policy-type fails on an already-enabled type, and both calls are
+    # asynchronous: request the changes, then wait so the policy projects can
+    # attach policies right after.
+    while read -r type action; do
+      if [ "$action" = "enable" ]; then
+        aws organizations enable-policy-type --root-id "$root_id" --policy-type "$type" </dev/null >/dev/null
+        echo "$type enable requested on $root_id"
+      else
+        aws organizations disable-policy-type --root-id "$root_id" --policy-type "$type" </dev/null >/dev/null
+        echo "$type disable requested on $root_id (reconcile=true)"
+      fi
+    done < <(jq -r '.rows[] | select(.action == "enable" or .action == "disable") | "\(.type) \(.action)"' <<< "$state")
+
+    deadline=$(( $(date +%s) + timeout ))
+    until jq -e 'all(.rows[]; .action | IN("none", "unmanaged", "protected"))' <<< "$state" >/dev/null; do
+      [ "$(date +%s)" -lt "$deadline" ] \
+        || { echo "policy types not settled after ${timeout}s: $(jq -c '[.rows[] | {(.type): .status}] | add' <<< "$state")" >&2; exit 1; }
+      sleep 5
+      state=$(just _actions)
+    done
+    jq -r '.rows[] | "\(.type): \(.status)"' <<< "$state"
+
+    jq --argjson want "$types" '{
+        root_id: .root_id,
+        policy_type_status: ([.rows[] | select(.type | IN($want[])) | {(.type): .status}] | add),
+        enabled_policy_types: [.rows[] | select(.status == "ENABLED") | .type]
+      }' <<< "$state" > .propeller-outputs.json
+    jq . .propeller-outputs.json
+
+# No-op by design: disabling a policy type detaches every policy of that type.
+destroy:
+    @echo "org-policy-types: nothing destroyed (policy types are left enabled, see README)"
+
+outputs:
+    @cat .propeller-outputs.json 2>/dev/null || echo '{}'

@@ -255,6 +255,8 @@ stages:
         outputs:
           - name: ou_ids
             var: ou_ids
+          - name: root_id
+            var: root_id
 
       - project: workload-accounts
         source: propeller:workload-accounts
@@ -303,6 +305,8 @@ stages:
             var: organization_id
           - name: workload-ous.ou_ids
             var: ou_ids
+          - name: workload-ous.root_id
+            var: root_id
           - name: workload-accounts.account_ids
             var: account_ids
           - name: network-tgw.id
@@ -320,6 +324,7 @@ stages:
         outputs:
           - name: organization_id
           - name: ou_ids
+          - name: root_id
           - name: account_ids
           - name: tgw_id
           - name: tgw_arn

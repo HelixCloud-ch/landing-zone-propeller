@@ -1,0 +1,40 @@
+# ── Security Hub CSPM baseline (management account) ─────────────────────────
+# Copy this file to config.auto.tfvars and fill in your values.
+#
+# ou_ids, workload_account_ids and landing_zone_account_ids are pipeline
+# inputs (see README), not set here.
+
+region = "eu-central-2"
+
+# Targets: at least one of target_ids, target_ou_paths, target_accounts.
+# The root ID normally comes from the pipeline (input target_ids). For one
+# baseline step per tenant OU, use target_ou_paths instead.
+# target_ids      = ["r-examplerootid111"]
+# target_ou_paths = ["Tenants/TenantA"]
+
+# Regions where Security Hub CSPM is enabled. No child policy can change them.
+regions = ["eu-central-2"]
+
+# Mandatory for every governed account. Child policies can add, never remove.
+standards = [
+  "aws-foundational-security-best-practices/v/1.0.0",
+  "cis-aws-foundations-benchmark/v/5.0.0",
+]
+enabled_controls = ["ACM.1", "EC2.2", "IAM.7", "S3.1"]
+
+# Control ID -> parameter name -> { value | values, locked }. value for
+# Boolean, Enum and Integer parameters, values for list parameters.
+# locked = true (default): layers cannot change the parameter.
+parameters = {
+  "ACM.1" = { daysToExpiration = { value = 30 } }
+  "IAM.7" = {
+    MinimumPasswordLength = { value = 16, locked = false }
+    RequireNumbers        = { value = true }
+  }
+  "EC2.18" = { authorizedTcpPorts = { values = [443] } }
+}
+
+# Optional. Defaults to "securityhub-cspm". The pipeline can set name_suffix
+# (for example a tenant ID) when several steps run in one organization.
+# name_prefix = "securityhub-cspm"
+# name_suffix = "tenant-a"
