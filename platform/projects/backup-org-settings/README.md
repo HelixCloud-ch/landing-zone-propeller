@@ -73,8 +73,9 @@ Pipeline `literal` inputs (all optional):
 
 - Backup policies themselves — `backup-policies`.
 - Vaults, keys and roles — `backup-vault`.
-- Delegated administration of AWS Backup — policies stay in the management
-  account.
+- The delegated administrator registration for AWS Backup — `org-delegated-admins`
+  (this project only sets `isDelegatedAdministratorEnabled`). Backup policies stay
+  in the management account.
 
 ## References
 

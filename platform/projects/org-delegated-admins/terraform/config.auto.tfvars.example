@@ -1,0 +1,13 @@
+# ── Delegated administrators (management account) ───────────────────────────
+# One variable per service. The account IDs normally come from the pipeline
+# registry (see README), so this file only holds the Regions.
+
+region = "eu-central-2"
+
+# Security Hub (CSPM and unified): one designation per Region. The account ID
+# comes from /accounts.audit.id in the pipeline.
+securityhub_admin_regions = ["eu-central-2"]
+
+# Without the pipeline input, set the IDs here:
+# securityhub_admin_account_id = "123456789012"
+# backup_admin_account_id      = "123456789012"

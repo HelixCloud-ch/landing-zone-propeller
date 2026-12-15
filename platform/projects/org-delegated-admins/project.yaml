@@ -1,0 +1,10 @@
+name: org-delegated-admins
+description: >-
+  Delegated administrators for AWS services in the organization, designated
+  from the management account. One entry per service: Security Hub uses its own
+  API (one designation per Region); every other service uses the generic
+  Organizations registration.
+metadata:
+  cost-center: platform
+deploy:
+  type: just

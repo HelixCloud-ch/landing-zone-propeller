@@ -24,18 +24,18 @@ import {
 
 ## Example: Security Hub
 
-When the `security-hub` project is added, set:
+Before the `org-delegated-admins` project designates a Security Hub administrator, set:
 
 ```hcl
 # config.auto.tfvars (consumer repo)
 trusted_service_principals = ["securityhub.amazonaws.com"]
 ```
 
-This is the prerequisite for `aws_securityhub_organization_admin_account` (delegated admin designation), which lives in the `security-hub` project, not here.
+This is the prerequisite for `aws_securityhub_organization_admin_account` (delegated admin designation), which lives in the `org-delegated-admins` project, not here.
 
 ## What does NOT belong here
 
-- Delegated administrator assignments — those go in the service-specific project.
+- Delegated administrator assignments — those go in the platform project `org-delegated-admins`.
 - Control Tower, Service Catalog — they manage their own trusted access.
 - RAM — handled by `aws_ram_sharing_with_organization`, not `aws_organizations_aws_service_access`.
 
